@@ -73,7 +73,7 @@ export function useProgressData(sectionId: string): ProgressData {
     for (const [table, what] of tables) ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => nudge(what))
     ch.subscribe()
     // Safety net: realtime can silently drop on a venue's wifi.
-    const poll = setInterval(() => { void load('scans'); void load('pending'); void load('claims') }, 15000)
+    const poll = setInterval(() => { if (!document.hidden) { void load('scans'); void load('pending'); void load('claims') } }, 15000)
 
     const pres = supabase.channel(PRESENCE_CHANNEL)
     // A team that was online and is not any more has gone offline now. Presence

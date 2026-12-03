@@ -6,7 +6,7 @@ import type { BingoTeam } from '../types/database'
 // Live location rides on Realtime Broadcast: nothing is stored, a position is
 // only a message on the board's channel. One channel per board.
 export const locationChannel = (sectionId: string) => `bingo-gps-${sectionId}`
-const SEND_MS = 10_000
+const SEND_MS = 15_000
 
 export interface Loc { key: string; team_id: string; name: string; role: 'player' | 'observer'; lat: number; lng: number; t: number }
 
@@ -18,7 +18,7 @@ export function groupInfo(teams: BingoTeam[]) {
   return new Map(sorted.map((t, i) => [t.id, { color: COLORS[i % COLORS.length], short: /^G\d+/i.exec(t.name)?.[0] ?? t.name, name: t.name }]))
 }
 
-/** A player's phone: while the board's switch is on and its timer has not run out, send position every 10 s. */
+/** A player's phone: while the board's switch is on and its timer has not run out, send position every 15 s. */
 export function useLocationShare(id: { teamId: string; role: 'player' | 'observer'; key: string } | null) {
   useEffect(() => {
     if (!isSupabaseConfigured || !id || !navigator.geolocation) return
