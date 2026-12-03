@@ -2,6 +2,9 @@ import { HelpInfoEditor } from '../components/HelpInfoEditor'
 import { hasHelp, normalizeHelp, type HelpInfo } from '../lib/helpInfo'
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { isComplete, effectiveInputs, usesInputs } from '../lib/completionInputs'
+import { groupSubmissions } from '../lib/submissionGroups'
+import { parseAnswerBlocks } from '../lib/answerBlocks'
+import { SubmissionGroupCard } from '../components/SubmissionGroupCard'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import JSZip from 'jszip'
@@ -6312,6 +6315,12 @@ Their scans${teamSubs.length > 0 ? ` and ${teamSubs.length} submitted photo${tea
               list.push(sub)
               bundleMap.set(key, list)
             }
+            // Everything one team sent for one card is one box. A box shows if any of
+            // its rows match the status filter, and then shows ALL its rows.
+            const inView = new Set(loose.map(x => x.id))
+            const groups = groupSubmissions(photoSubmissions.filter(x => !x.puzzle_id &&
+              (submissionBoardFilter !== 'current' || teams.find(t => t.id === x.team_id)?.section_id === currentSectionId)))
+              .filter(g => g.all.some(x => inView.has(x.id)))
             const bundles = [...bundleMap.values()].map(list =>
               [...list].sort((a, b) => (a.label ?? '').localeCompare(b.label ?? '', undefined, { numeric: true })))
 
@@ -6388,90 +6397,31 @@ Their scans${teamSubs.length > 0 ? ` and ${teamSubs.length} submitted photo${tea
                 )
               })}
 
-              <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
-                {loose.map(sub => {
-                  const subTeam = teams.find(t => t.id === sub.team_id)
-                  const subTask = tasks.find(t => t.id === sub.task_id)
-                  const isSelected = selectedSubmissionIds.has(sub.id)
-                  const ring = sub.status === 'approved' ? '#16a34a'
-                    : sub.status === 'rejected' ? '#dc2626' : 'var(--a-border)'
+              <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))' }}>
+                {groups.map(g => {
+                  const gTask = tasks.find(t => t.id === g.taskId)
+                  const gScan = scans.find(x => x.id === g.scanId)
                   return (
-                    <div
-                      key={sub.id}
-                      className="rounded-2xl overflow-hidden border-2 transition-all"
-                      style={{ borderColor: isSelected ? 'var(--a-brand)' : ring, background: 'var(--a-surface)' }}
-                    >
-                      {/* Big enough to actually judge. A thumbnail forces a
-                          click-through per submission, and at an event that is
-                          a queue of people waiting while you open each one. */}
-                      <div className="a-surface-2">
+                    <SubmissionGroupCard
+                      key={g.key}
+                      group={g}
+                      teamName={teams.find(t => t.id === g.teamId)?.name ?? 'Unknown team'}
+                      taskTitle={gTask?.title ?? 'Unknown challenge'}
+                      inputs={effectiveInputs(gTask?.task_type, gTask?.completion_inputs)}
+                      answerOk={gScan?.answer_ok ?? false}
+                      cardChecksAnswer={!!(gTask?.answer_text || gTask?.answer_min != null || parseAnswerBlocks(gTask?.answer_blocks).length > 0)}
+                      renderThumb={sub => (
                         <SubmissionThumb url={sub.photo_url} fill video={sub.media_type === 'video'} link={sub.media_type === 'link'}
                           versus={sub.media_type === 'versus' ? { opponent: teams.find(t => t.id === sub.opponent_id)?.name ?? 'Unknown team', won: sub.versus_won ?? null } : undefined}
                           text={sub.media_type === 'text'} />
-                      </div>
-
-                      <div className="p-3">
-                        <div className="flex items-start gap-2 mb-2">
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => toggleSubmissionSelected(sub.id)}
-                            className="w-4 h-4 accent-teal-500 mt-0.5 flex-shrink-0"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-black a-text truncate">
-                              {sub.label ?? subTeam?.name ?? 'Unknown team'}
-                            </p>
-                            <p className="text-[11px] a-text-3 truncate">
-                              {sub.label ? subTeam?.name ?? 'Unknown team' : subTask?.title ?? 'Unknown challenge'}
-                            </p>
-                          </div>
-                        </div>
-
-                        {sub.status === 'pending' ? (
-                          <div className="grid grid-cols-2 gap-2">
-                            <button
-                              onClick={() => bulkSetStatus([sub], 'approved')}
-                              disabled={bulkActioning}
-                              className="py-2 rounded-lg text-xs font-black text-white bg-green-600 hover:bg-green-500 active:scale-95 transition-all disabled:opacity-40"
-                            >
-                              ✓ Approve
-                            </button>
-                            <button
-                              onClick={() => bulkSetStatus([sub], 'rejected')}
-                              disabled={bulkActioning}
-                              className="py-2 rounded-lg text-xs font-black text-red-500 border border-red-500/40 hover:bg-red-500/10 active:scale-95 transition-all disabled:opacity-40"
-                            >
-                              ✗ Reject
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-black min-w-0" style={{ color: ring }}>
-                              {sub.status === 'approved' ? '✓ Approved' : '✗ Rejected'}
-                              {sub.status === 'rejected' && sub.review_note && (
-                                <span className="block text-[11px] font-bold a-text-3 truncate" title={sub.review_note}>“{sub.review_note}”</span>
-                              )}
-                            </span>
-                            <span className="flex items-center gap-3">
-                              <button
-                                onClick={() => undoSubmission(sub)}
-                                disabled={bulkActioning}
-                                className="text-[11px] a-text-3 hover:a-text underline"
-                              >
-                                Undo
-                              </button>
-                              <button
-                                onClick={() => bulkSetStatus([sub], sub.status === 'approved' ? 'rejected' : 'approved')}
-                                className="text-[11px] a-text-3 hover:a-text underline"
-                              >
-                                Change
-                              </button>
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
+                      )}
+                      selected={selectedSubmissionIds}
+                      onSelect={setAllSubmissionsSelected}
+                      onSetStatus={(subs, status) => void bulkSetStatus(subs, status)}
+                      onUndo={s => void undoSubmission(s)}
+                      busy={bulkActioning}
+                      readOnly={!!downloadOnly}
+                    />
                   )
                 })}
               </div>
