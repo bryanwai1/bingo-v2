@@ -11,3 +11,6 @@ archive-sql/
 .env*
 !.env.example
 .claude/
+
+# Local image upload scratch
+temp-image-upload/
