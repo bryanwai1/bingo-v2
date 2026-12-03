@@ -24,7 +24,7 @@ export function HelpInfoEditor({ value, onSave, boardCount }: {
   const save = async (all: boolean) => {
     setBusy(true); setMsg('')
     // A changed pin gets a new time, so players see the "new" dot again.
-    const next = { ...draft, pinAt: draft.pin !== saved.pin ? new Date().toISOString() : draft.pinAt }
+    const next = { ...draft, pinAt: draft.pin !== saved.pin || draft.pinLink !== saved.pinLink ? new Date().toISOString() : draft.pinAt }
     const err = await onSave(tidyHelp(next), all)
     setBusy(false)
     setMsg(err ?? (all ? `Saved to ${boardCount} boards` : 'Saved'))
@@ -43,6 +43,11 @@ export function HelpInfoEditor({ value, onSave, boardCount }: {
           placeholder="e.g. Regroup at the fountain at 3 pm"
           value={draft.pin} onChange={e => setDraft(d => ({ ...d, pin: e.target.value }))} />
         <p className="text-[11px] a-text-3 mt-1">{draft.pin.length}/{MAX_PIN}. Changing it shows teams a new-message dot on the chat button.</p>
+        <label className={`${lbl} mt-3`} htmlFor="help-pin-link">Location link (optional)</label>
+        <input id="help-pin-link" type="url" inputMode="url" maxLength={500} className={field}
+          placeholder="https://maps.app.goo.gl/… (Google Maps, Waze, Apple Maps)"
+          value={draft.pinLink} onChange={e => setDraft(d => ({ ...d, pinLink: e.target.value }))} />
+        <p className="text-[11px] a-text-3 mt-1">Shows an “Open location” button under the pinned message. https links only.</p>
       </div>
 
       <div className="space-y-2">

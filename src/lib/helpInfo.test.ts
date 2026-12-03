@@ -26,6 +26,13 @@ test('hasHelp needs a pin or a usable number, and show on', () => {
   assert.equal(hasHelp(normalizeHelp({ pin: 'x', show: false })), false)
 })
 
+test('pin link keeps https only', () => {
+  assert.equal(normalizeHelp({ pinLink: 'https://maps.app.goo.gl/x' }).pinLink, 'https://maps.app.goo.gl/x')
+  assert.equal(normalizeHelp({ pinLink: 'javascript:alert(1)' }).pinLink, '')
+  assert.equal(normalizeHelp({ pinLink: 'http://a.com' }).pinLink, '')
+  assert.equal(hasHelp(normalizeHelp({ pinLink: 'https://a.com' })), true)
+})
+
 test('tidy drops empties', () => {
   assert.equal(tidyHelp(normalizeHelp({ contacts: [{ name: '', phone: '' }] })), null)
   assert.equal(tidyHelp(normalizeHelp({ pin: 'hi' }))?.pin, 'hi')

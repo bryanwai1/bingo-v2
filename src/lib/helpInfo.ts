@@ -1,12 +1,18 @@
 /** Emergency contacts and a pinned message, shown at the top of the help chat. */
 
 export type HelpContact = { label: string; name: string; phone: string; whatsapp: boolean }
-export type HelpInfo = { show: boolean; contacts: HelpContact[]; pin: string; pinAt: string | null }
+export type HelpInfo = { show: boolean; contacts: HelpContact[]; pin: string; pinLink: string; pinAt: string | null }
 
 export const MAX_CONTACTS = 3
 export const MAX_PIN = 300
 
-export const EMPTY_HELP: HelpInfo = { show: true, contacts: [], pin: '', pinAt: null }
+export const EMPTY_HELP: HelpInfo = { show: true, contacts: [], pin: '', pinLink: '', pinAt: null }
+
+/** Only https links survive (blocks javascript: etc). */
+export function safeLink(v: unknown): string {
+  const s = typeof v === 'string' ? v.trim().slice(0, 500) : ''
+  try { return new URL(s).protocol === 'https:' ? s : '' } catch { return '' }
+}
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
@@ -21,6 +27,7 @@ export function normalizeHelp(raw: unknown): HelpInfo {
     show: r.show !== false,
     contacts,
     pin: str(r.pin, MAX_PIN),
+    pinLink: safeLink(r.pinLink),
     pinAt: typeof r.pinAt === 'string' ? r.pinAt : null,
   }
 }
@@ -29,7 +36,7 @@ export function normalizeHelp(raw: unknown): HelpInfo {
 export const usableContacts = (h: HelpInfo) => h.contacts.filter(c => digits(c.phone).length >= 6)
 
 /** True when the chat has something to show above the messages. */
-export const hasHelp = (h: HelpInfo) => h.show && (!!h.pin || usableContacts(h).length > 0)
+export const hasHelp = (h: HelpInfo) => h.show && (!!h.pin || !!h.pinLink || usableContacts(h).length > 0)
 
 const digits = (p: string) => p.replace(/\D/g, '')
 
@@ -50,5 +57,5 @@ export function waHref(phone: string, text?: string): string {
 export function tidyHelp(h: HelpInfo): HelpInfo | null {
   const n = normalizeHelp(h)
   n.contacts = n.contacts.filter(c => c.name || c.phone || c.label)
-  return n.contacts.length || n.pin ? n : null
+  return n.contacts.length || n.pin || n.pinLink ? n : null
 }

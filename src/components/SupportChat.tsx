@@ -30,6 +30,7 @@ const SEEN_KEY = 'bingo-help-pin-seen:'
 const DEMO_HELP: HelpInfo = normalizeHelp({
   contacts: [{ label: 'Marshal', name: 'Ahmad', phone: '012-345 6789', whatsapp: true }],
   pin: 'Regroup at the fountain at 3:00 pm. Stay with your team.',
+  pinLink: 'https://maps.google.com/?q=fountain',
   pinAt: '2000-01-01T00:00:00Z',
 })
 const DRAG_THRESHOLD = 6
@@ -167,7 +168,7 @@ export function SupportChat({
 
   const shownHelp = demo && !hasHelp(help) ? DEMO_HELP : help
   const showStrip = hasHelp(shownHelp)
-  const pinIsNew = !!shownHelp.pin && !!shownHelp.pinAt && shownHelp.pinAt !== seenPin
+  const pinIsNew = (!!shownHelp.pin || !!shownHelp.pinLink) && !!shownHelp.pinAt && shownHelp.pinAt !== seenPin
   // Opening the chat is what counts as reading the pin.
   useEffect(() => {
     if (!open || !pinIsNew || !shownHelp.pinAt) return
@@ -296,12 +297,20 @@ export function SupportChat({
 
             {showStrip && (
               <div className="px-2.5 py-2 space-y-1.5 overflow-y-auto" style={{ maxHeight: '32vh', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-                {shownHelp.pin && (
+                {(shownHelp.pin || shownHelp.pinLink) && (
                   <div className="flex items-start gap-2 rounded-lg px-2.5 py-1.5" style={{ background: 'rgba(251,191,36,0.12)', border: '1px solid rgba(251,191,36,0.3)' }}>
                     <svg className="mt-0.5 shrink-0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fcd34d" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-label="Pinned">
                       <path d="M12 17v5" /><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z" />
                     </svg>
-                    <p className="text-white/90 text-xs leading-snug whitespace-pre-wrap [overflow-wrap:anywhere]">{shownHelp.pin}</p>
+                    <div className="min-w-0 flex-1">
+                      {shownHelp.pin && <p className="text-white/90 text-xs leading-snug whitespace-pre-wrap [overflow-wrap:anywhere]">{shownHelp.pin}</p>}
+                      {shownHelp.pinLink && (
+                        <a href={shownHelp.pinLink} target="_blank" rel="noopener noreferrer"
+                           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold text-amber-200 bg-amber-400/20 hover:bg-amber-400/30 ${shownHelp.pin ? 'mt-1.5' : ''}`}>
+                          📍 Open location
+                        </a>
+                      )}
+                    </div>
                   </div>
                 )}
                 {usableContacts(shownHelp).map((c, i) => (
