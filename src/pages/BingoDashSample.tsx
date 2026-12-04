@@ -57,6 +57,7 @@ import { useAutoAdvance, HERO_ROTATE_MS, INSTRUCTION_ROTATE_MS } from '../lib/us
 import { CardNeeds } from '../components/CardNeeds'
 import { HeroCarousel } from '../components/HeroCarousel'
 import { getPuzzle } from '../lib/coopGames/registry'
+import { ScreenWatch, useShareStream } from '../lib/screenShare'
 import { gameKeyForTitle } from '../lib/coopGames/gameCards'
 import type { BingoSection, BingoTask } from '../types/database'
 
@@ -162,6 +163,8 @@ function DemoBar({
   showQuickWin,
   onRemote,
   remoteActive,
+  onShare,
+  shareActive,
   onTryIt,
   view,
   onToggleView,
@@ -183,6 +186,9 @@ function DemoBar({
   showQuickWin: boolean
   onRemote: () => void
   remoteActive: boolean
+  /** Audience share link: viewers see this screen live, read-only. */
+  onShare: () => void
+  shareActive: boolean
   onTryIt: () => void
   view: SampleView
   onToggleView: () => void
@@ -220,6 +226,12 @@ function DemoBar({
   const remote = (cls: string, onClick: () => void) => (
     <button type="button" onClick={onClick} className={`${BTN} ${remoteActive ? TONE.green : TONE.plain} ${cls}`}>
       📡<span>{remoteActive ? 'Paired' : 'Remote'}</span>
+    </button>
+  )
+  const share = (cls: string, onClick: () => void, long: boolean) => (
+    <button type="button" onClick={onClick} title="Share this screen: the audience watches along, view only"
+      className={`${BTN} ${shareActive ? TONE.sky : TONE.plain} ${cls}`}>
+      📺<span>{shareActive ? 'Sharing' : long ? 'Share screen' : 'Share'}</span>
     </button>
   )
   const tryIt = (cls: string, onClick: () => void, long: boolean) => (
@@ -280,7 +292,7 @@ function DemoBar({
           {bingo(STRIP)}
           <button type="button" onClick={() => setMoreOpen(true)} aria-haspopup="dialog" className={`${BTN} ${TONE.plain} ${STRIP} relative`}>
             ⋯<span>More</span>
-            {remoteActive && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400" aria-label="Remote is on" />}
+            {(remoteActive || shareActive) && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400" aria-label="Remote or share is on" />}
           </button>
         </div>
 
@@ -290,6 +302,7 @@ function DemoBar({
           {join('')}
           {divider}
           {remote('', onRemote)}
+          {share('', onShare, true)}
           {tryIt('', onTryIt, true)}
           {divider}
           {bingo('')}
@@ -313,6 +326,7 @@ function DemoBar({
             <div className="flex flex-col gap-2">
               <p className="text-white/50 text-[11px] font-black uppercase tracking-wider">Show the room</p>
               {remote('w-full justify-start px-3', inSheet(onRemote))}
+              {share('w-full justify-start px-3', inSheet(onShare), true)}
               {tryIt('w-full justify-start px-3', inSheet(onTryIt), true)}
             </div>
             <div className="flex flex-col gap-2">
@@ -2530,10 +2544,13 @@ export const SampleTaskDetail = forwardRef<SampleTaskDetailHandle, {
 
 // Entry point:
 //   ?remote=<code> → the phone controller
+//   ?watch=<code>  → the audience viewer: this screen, live and view only (lib/screenShare)
 //   otherwise      → the normal sample view, which doubles as the "projector"
 export function BingoDashSample() {
   const params = new URLSearchParams(window.location.search)
   const remoteCode = params.get('remote')
+  const watchCode = params.get('watch')
+  if (watchCode) return <ScreenWatch code={watchCode} />
   return remoteCode ? <SampleController code={remoteCode} /> : <SampleProjector />
 }
 
@@ -2730,6 +2747,12 @@ function SampleProjector() {
     () => new URLSearchParams(window.location.search).get('pair'),
   )
   const [showPair, setShowPair] = useState(false)
+  // Audience share: its own code, kept in the URL as ?share=<code> so a reload keeps sharing.
+  const [watchCode, setWatchCode] = useState<string | null>(
+    () => new URLSearchParams(window.location.search).get('share'),
+  )
+  const [showShare, setShowShare] = useState(false)
+  useShareStream(watchCode)
   const [showTryIt, setShowTryIt] = useState(false)
   // Live step of the open task detail, reported up so the phone shows the right
   // buttons (Start Challenge → pages → marshal password → Complete).
@@ -2999,6 +3022,28 @@ function SampleProjector() {
     return () => clearInterval(id)
   }, [remoteCode, sendState])
 
+  // Stopping keeps the code, so starting again lets viewers who are still waiting carry on.
+  const lastShareCode = useRef<string | null>(null)
+  const stopShare = () => {
+    lastShareCode.current = watchCode
+    setWatchCode(null)
+    setShowShare(false)
+    const url = new URL(window.location.href)
+    url.searchParams.delete('share')
+    window.history.replaceState(null, '', url)
+  }
+  const enableShare = () => {
+    setWatchCode(prev => {
+      if (prev) return prev
+      const code = lastShareCode.current ?? makeRemoteCode()
+      const url = new URL(window.location.href)
+      url.searchParams.set('share', code)
+      window.history.replaceState(null, '', url)
+      return code
+    })
+    setShowShare(true)
+  }
+
   const enableRemote = () => {
     setRemoteCode(prev => {
       if (prev) return prev
@@ -3033,6 +3078,8 @@ function SampleProjector() {
         showQuickWin={!!teamName && gridTasks.length > 0}
         onRemote={enableRemote}
         remoteActive={!!remoteCode}
+        onShare={enableShare}
+        shareActive={!!watchCode}
         onTryIt={() => setShowTryIt(true)}
         view={view}
         onToggleView={() => setView(v => v === 'board' ? 'scoreboard' : 'board')}
@@ -3137,6 +3184,15 @@ function SampleProjector() {
         />
       )}
 
+      {showShare && watchCode && (
+        <RemotePairModal
+          code={watchCode} param="watch" title="📺 Share this screen"
+          subtitle="Everyone scans this to watch along, view only" codeLabel="Viewer code"
+          footer="Viewers see exactly what is on this screen and cannot click anything. Keep this page open while you present."
+          onStop={stopShare}
+          onClose={() => setShowShare(false)}
+        />
+      )}
       {showPair && remoteCode && (
         <RemotePairModal code={remoteCode} onClose={() => setShowPair(false)} />
       )}
@@ -3165,6 +3221,7 @@ function RemotePairModal({
   subtitle = 'Scan on a 2nd device to control this screen',
   codeLabel = 'Pairing code',
   footer = 'Keep this device on the projector. The phone becomes your remote — every tap here shows up on the big screen.',
+  onStop,
 }: {
   code: string
   onClose: () => void
@@ -3173,6 +3230,8 @@ function RemotePairModal({
   subtitle?: string
   codeLabel?: string
   footer?: string
+  /** When given, shows a button that ends the share. */
+  onStop?: () => void
 }) {
   // VITE_APP_URL first in a real build: a QR pointing at localhost cannot be scanned from a phone,
   // which is the entire point of showing one. In the dev server the link stays on this page's own
@@ -3187,7 +3246,7 @@ function RemotePairModal({
     })
   }
   return (
-    <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-[70] px-4" onClick={onClose}>
+    <div className="rr-block fixed inset-0 bg-black/80 flex items-center justify-center z-[70] px-4" onClick={onClose}>
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm animate-bounce-in" onClick={e => e.stopPropagation()}>
         <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
           <div>
@@ -3218,6 +3277,12 @@ function RemotePairModal({
             </button>
           </div>
           <p className="text-[11px] text-gray-400 text-center">{footer}</p>
+          {onStop && (
+            <button onClick={onStop}
+              className="w-full px-4 py-3 rounded-xl text-sm font-black bg-red-50 text-red-600 border border-red-200 hover:bg-red-100">
+              ⏹ Stop sharing
+            </button>
+          )}
         </div>
       </div>
     </div>
