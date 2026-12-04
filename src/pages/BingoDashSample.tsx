@@ -23,7 +23,8 @@ import { SupportChat } from '../components/SupportChat'
 import { MyQrButton } from '../components/MyQrButton'
 import { BoardBottomBar, BoardBarSpacer } from '../components/BoardBottomBar'
 import { ChainTrail, type TrailStep } from '../components/ChainTrail'
-import { parseAnswerBlocks } from '../lib/answerBlocks'
+import { parseAnswerBlocks, choiceMatches } from '../lib/answerBlocks'
+import { FlagChoiceInput } from '../components/FlagChoiceInput'
 import { JoinLinkButton, JoinQrOverlay } from '../components/JoinLinkButton'
 import { DemoBundleCard } from '../components/DemoBundleCard'
 import { AitbMissionModule } from '../components/AitbMissionModule'
@@ -1400,9 +1401,10 @@ export const SampleTaskDetail = forwardRef<SampleTaskDetailHandle, {
   const riddleSolved = !needsDrawnAnswer || riddleOk
 
   const checkBlocks = () => {
-    const norm = (v: string) => v.replace(/\s/g, '').toLowerCase()
+    const norm = (v: string) => v.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()
     const res = answerBlocks.map((b, i) => {
       const v = (blockValues[i] ?? '').trim()
+      if (b.kind === 'choice') return choiceMatches(b, v)
       return b.kind === 'number' ? v !== '' && Number(v) >= (b.min ?? 0) : norm(v) === norm(b.answer)
     })
     setBlockResults(res)
@@ -2360,6 +2362,13 @@ export const SampleTaskDetail = forwardRef<SampleTaskDetailHandle, {
                                   {answerBlocks.length > 1 && <span className="text-white/50 mr-1.5">{i + 1}.</span>}{b.question}
                                 </p>
                               )}
+                              {b.kind === 'choice' ? (
+                                <FlagChoiceInput
+                                  options={b.options} count={b.correct.length} accent={task.hex_code} wrong={wrong}
+                                  value={blockValues[i] ?? ''}
+                                  onChange={v => { setBlockValues(prev => { const n = [...prev]; n[i] = v; return n }); setBlockResults(null) }}
+                                />
+                              ) : (
                               <input
                                 type="text" inputMode={b.kind === 'number' ? 'numeric' : 'text'} autoComplete="off"
                                 value={blockValues[i] ?? ''}
@@ -2368,6 +2377,7 @@ export const SampleTaskDetail = forwardRef<SampleTaskDetailHandle, {
                                 placeholder={b.kind === 'number' ? 'Enter a number' : 'Type your answer'}
                                 className={`w-full px-4 py-3 rounded-2xl bg-white/10 border-2 text-white placeholder-white/30 text-sm font-bold focus:outline-none ${wrong ? 'border-red-400/70' : 'border-white/25 focus:border-white/50'}`}
                               />
+                              )}
                               {wrong && <p className="text-red-300 text-xs font-bold mt-1">Not right yet</p>}
                             </div>
                           )
