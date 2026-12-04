@@ -1,22 +1,34 @@
 // Typed-answer questions on a card. Stored in bingo_tasks.answer_blocks and
-// checked in Postgres by check_answer_blocks (supabase/core-tables/20261006_answer_blocks.sql).
+// checked in Postgres by check_answer_blocks (supabase/core-tables/20261006_answer_blocks.sql
+// and 20261207_answer_blocks_choice.sql).
 // A card with no blocks keeps the older single question / answer / minimum.
 
-export type AnswerBlockKind = 'text' | 'number'
+import { flagByCode } from './flags'
+
+export type AnswerBlockKind = 'text' | 'number' | 'choice'
 
 export type AnswerBlock = {
   id: string
   question: string
   kind: AnswerBlockKind
-  /** kind 'text': the exact answer (case and spaces ignored). */
+  /** kind 'text': the exact answer (case, spaces and punctuation ignored). */
   answer: string
   /** kind 'number': the team's number must be at least this. */
   min: number | null
+  /** kind 'choice': flag codes shown to the team (hidden ones plus decoys). */
+  options: string[]
+  /** kind 'choice': the flag codes that are right. The team must pick exactly these. */
+  correct: string[]
 }
 
 export function newBlock(kind: AnswerBlockKind = 'text'): AnswerBlock {
-  return { id: crypto.randomUUID(), question: '', kind, answer: '', min: null }
+  return { id: crypto.randomUUID(), question: '', kind, answer: '', min: null, options: [], correct: [] }
 }
+
+const codes = (raw: unknown): string[] =>
+  Array.isArray(raw)
+    ? [...new Set(raw.filter((c): c is string => typeof c === 'string').map(c => c.toLowerCase()))].filter(c => !!flagByCode(c))
+    : []
 
 /** Read the column defensively: anything malformed is dropped. */
 export function parseAnswerBlocks(raw: unknown): AnswerBlock[] {
@@ -25,7 +37,7 @@ export function parseAnswerBlocks(raw: unknown): AnswerBlock[] {
   for (const r of raw) {
     if (!r || typeof r !== 'object') continue
     const o = r as Record<string, unknown>
-    const kind: AnswerBlockKind = o.kind === 'number' ? 'number' : 'text'
+    const kind: AnswerBlockKind = o.kind === 'number' ? 'number' : o.kind === 'choice' ? 'choice' : 'text'
     const min = typeof o.min === 'number' && Number.isFinite(o.min) ? o.min : null
     out.push({
       id: typeof o.id === 'string' && o.id ? o.id : crypto.randomUUID(),
@@ -33,6 +45,8 @@ export function parseAnswerBlocks(raw: unknown): AnswerBlock[] {
       kind,
       answer: typeof o.answer === 'string' ? o.answer : '',
       min,
+      options: codes(o.options),
+      correct: codes(o.correct),
     })
   }
   return out
@@ -40,7 +54,15 @@ export function parseAnswerBlocks(raw: unknown): AnswerBlock[] {
 
 /** A block the server can actually check. */
 export function isBlockComplete(b: AnswerBlock): boolean {
-  return b.kind === 'number' ? b.min != null : b.answer.trim() !== ''
+  if (b.kind === 'number') return b.min != null
+  if (b.kind === 'choice') return b.correct.length > 0 && b.options.length >= 2 && b.correct.every(c => b.options.includes(c))
+  return b.answer.trim() !== ''
+}
+
+/** The demo checks a choice block locally; the real card asks the database. */
+export function choiceMatches(b: AnswerBlock, value: string): boolean {
+  const picked = new Set(value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean))
+  return picked.size === b.correct.length && b.correct.every(c => picked.has(c))
 }
 
 /**

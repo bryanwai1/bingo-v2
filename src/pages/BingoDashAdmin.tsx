@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { isComplete, effectiveInputs, usesInputs } from '../lib/completionInputs'
 import { groupSubmissions } from '../lib/submissionGroups'
 import { parseAnswerBlocks } from '../lib/answerBlocks'
+import { useAnswerAttempts } from '../lib/answerAttempts'
 import { SubmissionGroupCard } from '../components/SubmissionGroupCard'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
@@ -1065,6 +1066,9 @@ export function BingoDashAdmin() {
   const [editView, setEditView] = useState<'flat' | 'cube'>('flat')
   const [submissionStatusFilter, setSubmissionStatusFilter] = useState<'pending' | 'approved' | 'rejected' | 'all'>('pending')
   const [submissionBoardFilter, setSubmissionBoardFilter] = useState<'current' | 'all'>('all')
+  // Approvals: narrow to one group (team) and/or one card. '' = everyone / every card.
+  const [submissionTeamFilter, setSubmissionTeamFilter] = useState('')
+  const [submissionTaskFilter, setSubmissionTaskFilter] = useState('')
 
   // Team grid viewer modal
   // Per-team "live members link" share modal
@@ -1091,6 +1095,12 @@ export function BingoDashAdmin() {
   const [allTeamsLinkCopied, setAllTeamsLinkCopied] = useState(false)
   const [members, setMembers] = useState<BingoMember[]>([])
   const [photoSubmissions, setPhotoSubmissions] = useState<BingoPhotoSubmission[]>([])
+  // What teams entered on system-checked answers, shown beside their photos on Approvals.
+  const attemptScanIds = useMemo(() => {
+    const checked = new Set(tasks.filter(t => t.answer_min != null || parseAnswerBlocks(t.answer_blocks).length > 0).map(t => t.id))
+    return photoSubmissions.filter(x => x.scan_id && checked.has(x.task_id)).map(x => x.scan_id as string)
+  }, [photoSubmissions, tasks])
+  const attemptsByScan = useAnswerAttempts(attemptScanIds)
   const [selectedSubmissionIds, setSelectedSubmissionIds] = useState<Set<string>>(new Set())
   const [bulkActioning, setBulkActioning] = useState(false)
   const [newGroupName, setNewGroupName] = useState('')
@@ -6168,8 +6178,19 @@ Their scans${teamSubs.length > 0 ? ` and ${teamSubs.length} submitted photo${tea
             const subTeam = teams.find(t => t.id === sub.team_id)
             if (!subTeam || subTeam.section_id !== currentSectionId) return false
           }
+          if (submissionTeamFilter && sub.team_id !== submissionTeamFilter) return false
+          if (submissionTaskFilter && sub.task_id !== submissionTaskFilter) return false
           return true
         })
+        // Dropdown choices: only groups / cards that have sent something (on the boards in view).
+        const inBoardScope = photoSubmissions.filter(sub =>
+          submissionBoardFilter !== 'current' || teams.find(t => t.id === sub.team_id)?.section_id === currentSectionId)
+        const teamChoices = [...new Set(inBoardScope.map(x => x.team_id))]
+          .map(id => ({ id, name: teams.find(t => t.id === id)?.name ?? 'Unknown team' }))
+          .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+        const taskChoices = [...new Set(inBoardScope.map(x => x.task_id))]
+          .map(id => ({ id, name: tasks.find(t => t.id === id)?.title ?? 'Unknown challenge' }))
+          .sort((a, b) => a.name.localeCompare(b.name))
         const selectedSubs = filteredSubmissions.filter(s => selectedSubmissionIds.has(s.id))
         const actionTargets = selectedSubs.length > 0 ? selectedSubs : filteredSubmissions
         const allVisibleSelected = filteredSubmissions.length > 0 && filteredSubmissions.every(s => selectedSubmissionIds.has(s.id))
@@ -6285,6 +6306,26 @@ Their scans${teamSubs.length > 0 ? ` and ${teamSubs.length} submitted photo${tea
                 Current board only
               </button>
             </div>
+            <select
+              value={submissionTeamFilter} onChange={e => setSubmissionTeamFilter(e.target.value)}
+              aria-label="Filter by group"
+              className="a-surface-2 border a-border rounded-lg px-3 py-2 text-xs font-bold a-text max-w-[14rem]"
+            >
+              <option value="">All groups</option>
+              {teamChoices.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+            <select
+              value={submissionTaskFilter} onChange={e => setSubmissionTaskFilter(e.target.value)}
+              aria-label="Filter by card"
+              className="a-surface-2 border a-border rounded-lg px-3 py-2 text-xs font-bold a-text max-w-[14rem]"
+            >
+              <option value="">All cards</option>
+              {taskChoices.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+            {(submissionTeamFilter || submissionTaskFilter) && (
+              <button onClick={() => { setSubmissionTeamFilter(''); setSubmissionTaskFilter('') }}
+                className="text-xs a-text-2 hover:a-text underline">Clear filters</button>
+            )}
           </div>
 
           {/* List */}
@@ -6410,6 +6451,8 @@ Their scans${teamSubs.length > 0 ? ` and ${teamSubs.length} submitted photo${tea
                       inputs={effectiveInputs(gTask?.task_type, gTask?.completion_inputs)}
                       answerOk={gScan?.answer_ok ?? false}
                       cardChecksAnswer={!!(gTask?.answer_text || gTask?.answer_min != null || parseAnswerBlocks(gTask?.answer_blocks).length > 0)}
+                      attempts={g.scanId ? attemptsByScan.get(g.scanId) : undefined}
+                      blocks={parseAnswerBlocks(gTask?.answer_blocks)}
                       renderThumb={sub => (
                         <SubmissionThumb url={sub.photo_url} fill video={sub.media_type === 'video'} link={sub.media_type === 'link'}
                           versus={sub.media_type === 'versus' ? { opponent: teams.find(t => t.id === sub.opponent_id)?.name ?? 'Unknown team', won: sub.versus_won ?? null } : undefined}

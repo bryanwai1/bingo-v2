@@ -2,6 +2,9 @@ import type { ReactNode } from 'react'
 import type { BingoPhotoSubmission } from '../types/database'
 import { INPUT_LABELS, type CompletionInputs } from '../lib/completionInputs'
 import { checklist, kindOf, type StepState, type SubmissionGroup } from '../lib/submissionGroups'
+import type { AnswerAttempt } from '../lib/answerAttempts'
+import type { AnswerBlock } from '../lib/answerBlocks'
+import { flagByCode, flagUrl } from '../lib/flags'
 
 type Sub = BingoPhotoSubmission
 
@@ -13,6 +16,42 @@ const STEP_MARK: Record<StepState, { mark: string; color: string }> = {
   missing: { mark: '○', color: 'var(--a-text-3)' },
 }
 
+/** What the team entered for one checked answer, laid out per question. */
+function AttemptView({ attempt, blocks }: { attempt: AnswerAttempt; blocks: AnswerBlock[] }) {
+  const when = new Date(attempt.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  const rows = attempt.kind === 'number' || blocks.length === 0
+    ? attempt.values.map((v, i) => ({ q: attempt.kind === 'number' ? 'Number' : `Answer ${i + 1}`, v, kind: 'text' as const, ok: attempt.results[i] }))
+    : blocks.map((b, i) => ({ q: b.question || `Question ${i + 1}`, v: attempt.values[i] ?? '', kind: b.kind, ok: attempt.results[i] }))
+  return (
+    <div className="rounded-lg border a-border p-2" style={{ background: 'var(--a-surface)' }}>
+      <p className="text-[10px] font-black mb-1.5" style={{ color: attempt.passed ? '#16a34a' : '#dc2626' }}>
+        {attempt.passed ? '✓ Passed' : '✗ Not right'} <span className="a-text-3 font-bold">· {when}</span>
+      </p>
+      <div className="flex flex-col gap-1.5">
+        {rows.map((r, i) => (
+          <div key={i}>
+            <p className="text-[10px] a-text-3 truncate" title={r.q}>
+              <span style={{ color: r.ok ? '#16a34a' : '#dc2626' }}>{r.ok ? '✓' : '✗'}</span> {r.q}
+            </p>
+            {r.kind === 'choice' ? (
+              <div className="flex flex-wrap gap-1 mt-0.5">
+                {r.v.split(',').filter(Boolean).map(code => (
+                  <span key={code} className="inline-flex items-center gap-1 rounded border a-border px-1 py-0.5 text-[10px] font-bold a-text">
+                    <img src={flagUrl(code)} alt="" className="w-4 h-3 object-cover" />{flagByCode(code)?.name ?? code}
+                  </span>
+                ))}
+                {!r.v && <span className="text-[10px] a-text-3">nothing picked</span>}
+              </div>
+            ) : (
+              <p className="text-xs font-bold a-text break-words">{r.v || '—'}</p>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /**
  * Everything one team sent for one card, as a single box: the photos, the typed
  * answer and the battle result side by side, a checklist of what the card needs,
@@ -20,7 +59,7 @@ const STEP_MARK: Record<StepState, { mark: string; color: string }> = {
  * It only calls the page's existing approve / reject / undo handlers.
  */
 export function SubmissionGroupCard({
-  group, teamName, taskTitle, inputs, answerOk, cardChecksAnswer, renderThumb, selected, onSelect,
+  group, teamName, taskTitle, inputs, answerOk, cardChecksAnswer, attempts = [], blocks = [], renderThumb, selected, onSelect,
   onSetStatus, onUndo, busy, readOnly,
 }: {
   group: SubmissionGroup
@@ -30,6 +69,10 @@ export function SubmissionGroupCard({
   answerOk: boolean
   /** The card has a correct answer the system checks (fixed, number or several questions). */
   cardChecksAnswer: boolean
+  /** What the team entered each time they checked the answer, newest first. */
+  attempts?: AnswerAttempt[]
+  /** The card's questions, to label what was entered. */
+  blocks?: AnswerBlock[]
   renderThumb: (sub: Sub) => ReactNode
   selected: Set<string>
   onSelect: (subs: Sub[], checked: boolean) => void
@@ -98,6 +141,23 @@ export function SubmissionGroupCard({
           </div>
         </div>
       </div>
+
+      {attempts.length > 0 && (
+        <div className="mb-3">
+          <p className="text-[11px] font-black a-text mb-1.5">✏️ What the team entered</p>
+          <AttemptView attempt={attempts[0]} blocks={blocks} />
+          {attempts.length > 1 && (
+            <details className="mt-1.5">
+              <summary className="text-[11px] font-bold a-text-3 cursor-pointer select-none">
+                Earlier checks ({attempts.length - 1})
+              </summary>
+              <div className="flex flex-col gap-1.5 mt-1.5">
+                {attempts.slice(1).map(a => <AttemptView key={a.id} attempt={a} blocks={blocks} />)}
+              </div>
+            </details>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))' }}>
         {group.current.map(item)}

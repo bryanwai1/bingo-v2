@@ -365,7 +365,7 @@ export function BingoDashTaskEdit() {
     // card is typed 'photo' and still has questions to keep. Blocks the server
     // cannot check (no answer / no minimum) are dropped, and the legacy
     // single-question columns are cleared so blocks are the one source of truth.
-    const blocks = inputs.answer ? answerBlocks.filter(isBlockComplete).map(b => ({ ...b, question: b.question.trim(), answer: b.kind === 'text' ? b.answer.trim() : '', min: b.kind === 'number' ? b.min : null })) : []
+    const blocks = inputs.answer ? answerBlocks.filter(isBlockComplete).map(b => ({ ...b, question: b.question.trim(), answer: b.kind === 'text' ? b.answer.trim() : '', min: b.kind === 'number' ? b.min : null, options: b.kind === 'choice' ? b.options : [], correct: b.kind === 'choice' ? b.correct : [] })) : []
     if (blocks.length !== answerBlocks.length) setAnswerBlocks(blocks)
     const payload = {
       task_type: taskType,

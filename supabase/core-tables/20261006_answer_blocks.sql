@@ -44,8 +44,9 @@ begin
             end;
     else
       ok := coalesce(b ->> 'answer', '') <> ''
-        and lower(regexp_replace(v, '\s', '', 'g'))
-          = lower(regexp_replace(coalesce(b ->> 'answer', ''), '\s', '', 'g'));
+        and lower(regexp_replace(v, '[^[:alnum:]]', '', 'g'))
+          = lower(regexp_replace(coalesce(b ->> 'answer', ''), '[^[:alnum:]]', '', 'g'))
+        and regexp_replace(coalesce(b ->> 'answer', ''), '[^[:alnum:]]', '', 'g') <> '';
     end if;
     results := results || to_jsonb(ok);
     all_ok := all_ok and ok;

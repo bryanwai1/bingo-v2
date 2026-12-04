@@ -2,6 +2,7 @@ import { ChainTrail, type TrailStep } from '../components/ChainTrail'
 import { prereqResolver } from '../lib/bingoTileDisplay'
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import { parseAnswerBlocks } from '../lib/answerBlocks'
+import { FlagChoiceInput } from '../components/FlagChoiceInput'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useBingoDashTeam } from '../hooks/useBingoDashTeam'
@@ -1822,6 +1823,13 @@ export function BingoDashParticipant() {
                                 {answerBlocks.length > 1 && <span className="text-white/50 mr-1.5">{i + 1}.</span>}{b.question}
                               </p>
                             )}
+                            {b.kind === 'choice' ? (
+                              <FlagChoiceInput
+                                options={b.options} count={b.correct.length} accent={task.hex_code} wrong={wrong}
+                                value={blockValues[i] ?? ''}
+                                onChange={v => { setBlockValues(prev => { const n = [...prev]; n[i] = v; return n }); setBlockResults(null) }}
+                              />
+                            ) : (
                             <input
                               type="text" inputMode={b.kind === 'number' ? 'numeric' : 'text'} autoComplete="off"
                               value={blockValues[i] ?? ''}
@@ -1832,6 +1840,7 @@ export function BingoDashParticipant() {
                                 wrong ? 'border-red-400/70' : right ? 'border-green-400/70' : 'border-white/25 focus:border-white/50'
                               }`}
                             />
+                            )}
                             {wrong && <p className="text-red-300 text-xs font-bold mt-1">Not right yet</p>}
                           </div>
                         )
